@@ -1,5 +1,6 @@
 {
   // Supply your own alpha WebM in webm/idle.webm.
+  "animations": { "idle": ["idle"] },
   "pets": [{
     "id": "first",
     "name": "My Pet",
