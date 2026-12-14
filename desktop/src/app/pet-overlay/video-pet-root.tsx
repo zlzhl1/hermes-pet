@@ -1,0 +1,198 @@
+import { useVideoPetTouchMenu } from '@/components/pet/video-pet-touch-menu'
+import { useVideoPetHoverKeys } from '@/components/pet/video-pet-hover-keys'
+import { videoPetPress } from '@/components/pet/video-pet-press'
+import { videoPetFrame } from '../../../electron/video-pet-geometry'
+import { videoPetCursorStyle } from '@/components/pet/video-pet-cursor'
+import { playVideoPetClick } from '@/components/pet/video-pet-click-sound'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+
+import { type VideoPetPlayback, VideoPetPlayer } from '@/components/pet/video-pet-player'
+
+
+import type { VideoPet } from '../../../electron/video-pet-types'
+
+function DesktopVideoPet() {
+  const [dragging, setDragging] = useState(false)
+  const [pet, setPet] = useState<VideoPet | null>(null)
+  const lastPress = useRef<number | undefined>(undefined)
+  const playback = useRef<VideoPetPlayback | null>(null)
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null)
+  const hover = useRef<{ x: number; y: number } | null>(null)
+  const api = window.hermesDesktop?.videoPets
+  const touchMenu = useVideoPetTouchMenu(target => {
+    if (pointer.current?.id !== target.pointerId) return
+    pointer.current = null
+    setDragging(false)
+    lastPress.current = undefined
+    api?.drag('cancel')
+    playback.current?.resume()
+    if (target.element.hasPointerCapture(target.pointerId)) target.element.releasePointerCapture(target.pointerId)
+    api?.openMenu()
+  })
+  useVideoPetHoverKeys(
+    () => !!hover.current && !!playback.current?.hit(hover.current.x, hover.current.y),
+    action => {
+      void api?.shortcut(action)
+    }
+  )
+
+  useEffect(() => {
+    if (!api) {
+      return
+    }
+
+    let mounted = true
+    let receivedUpdate = false
+
+    const stopPet = api.onWindowPet(value => {
+      receivedUpdate = true
+      setPet(value)
+    })
+
+    const stopPlay = api.onPlay(clipId => playback.current?.play(clipId))
+    const stopPhysics = api.onPhysics(frame => playback.current?.motion(frame))
+    void api.getWindowPet().then(value => {
+      if (mounted && !receivedUpdate) {
+        setPet(value)
+      }
+    })
+
+    return () => {
+      mounted = false
+      stopPet()
+      stopPlay()
+      stopPhysics()
+    }
+  }, [api])
+
+  useEffect(() => {
+    if (!api || !pet) {
+      return
+    }
+
+    const timer = setInterval(() => {
+      if (!pointer.current && hover.current) {
+        api.setHit(
+          !!document.elementFromPoint(hover.current.x, hover.current.y)?.closest('[data-video-pet-bubble]') ||
+            (playback.current?.hit(hover.current.x, hover.current.y) ?? false)
+        )
+      }
+    }, 80)
+
+    return () => clearInterval(timer)
+  }, [api, pet])
+
+  function start(event: PointerEvent<HTMLDivElement>): void {
+    if (event.button !== 0 || pointer.current || !playback.current?.hit(event.clientX, event.clientY)) {
+      return
+    }
+
+    event.preventDefault()
+
+    if (pet?.sleeping) {
+      void playVideoPetClick()
+      api?.wakeWindowPet()
+
+      return
+    }
+
+    setDragging(true)
+    pointer.current = { id: event.pointerId, x: event.screenX, y: event.screenY }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    touchMenu.arm(event)
+    const press = videoPetPress(lastPress.current, performance.now())
+    lastPress.current = press.next
+    api?.drag('start')
+    if (press.sling) api?.armSlingshot()
+    playback.current.cue('drag', true)
+  }
+
+  function end(event: PointerEvent<HTMLDivElement>, cancelled = false): void {
+    const press = pointer.current
+
+    if (!press || press.id !== event.pointerId) {
+      return
+    }
+
+    touchMenu.cancel()
+    pointer.current = null
+    setDragging(false)
+    if (!cancelled && Math.hypot(event.screenX - press.x, event.screenY - press.y) <= 4) void playVideoPetClick()
+    api?.drag(cancelled ? 'cancel' : 'end')
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+
+    if (
+      cancelled ||
+      Math.hypot(event.screenX - press.x, event.screenY - press.y) > 4 ||
+      !playback.current?.cue('click')
+    ) {
+      playback.current?.resume()
+    }
+
+    api?.setHit(playback.current?.hit(event.clientX, event.clientY) ?? false)
+  }
+
+  if (!pet) {
+    return null
+  }
+
+  return (
+    <div
+      aria-label={pet.settings.name}
+      title={pet.settings.nameTooltipEnabled === false ? undefined : pet.settings.name}
+      data-video-pet-hit=""
+      style={{ ...videoPetCursorStyle(pet, dragging), ...videoPetFrame(pet.settings) }}
+      className="fixed left-0 top-0 touch-none select-none overflow-hidden"
+      onContextMenu={event => {
+        event.preventDefault()
+
+        if (playback.current?.hit(event.clientX, event.clientY)) {
+          api?.openMenu()
+        }
+      }}
+      onLostPointerCapture={event => end(event, true)}
+      onMouseLeave={() => {
+        hover.current = null
+
+        if (!pointer.current) {
+          api?.setHit(false)
+        }
+      }}
+      onMouseMove={event => {
+        hover.current = { x: event.clientX, y: event.clientY }
+
+        if (!pointer.current) {
+          api?.setHit(
+            !!(event.target as Element).closest('[data-video-pet-bubble]') ||
+              (playback.current?.hit(event.clientX, event.clientY) ?? false)
+          )
+        }
+      }}
+      onPointerCancel={event => end(event, true)}
+      onPointerDown={start}
+      onPointerMove={touchMenu.move}
+      onPointerUp={end}
+    >
+      <VideoPetPlayer
+        onWalk={api?.walk}
+        onFacing={api?.reportFacing}
+        onPlayback={api?.reportPlayback}
+        surface="desktop"
+        pet={pet}
+        playbackRef={playback}
+      />
+    </div>
+  )
+}
+
+export function mountDesktopVideoPet(): void {
+  const element = document.getElementById('root')
+
+  if (element) {
+    createRoot(element).render(<DesktopVideoPet />)
+  }
+}

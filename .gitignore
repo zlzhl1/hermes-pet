@@ -1,0 +1,13 @@
+node_modules/
+/dist/
+/build/
+/tmp/
+*.log
+.env*
+*.tsbuildinfo
+*.webm
+*.tgz
+*.zip
+*.exe
+*.key
+*.pem

@@ -1,0 +1,19 @@
+Hermes Pet
+Copyright 2026 zlzhl1
+
+This independent project is not endorsed by Nous Research or the dsh-pet authors.
+New contributions by zlzhl1 are licensed under the Apache License, Version 2.0.
+Upstream code retains its notices and licenses.
+
+Adapted from Hermes Agent, Copyright (c) 2025 Nous Research (MIT).
+https://github.com/NousResearch/hermes-agent
+See licenses/Hermes-MIT.txt.
+
+Includes code and adaptations from dsh-pet v0.4.13, Copyright (c) 2026 PC2005-cloud (MIT).
+https://github.com/PC2005-cloud/dsh-pet
+Revision 4348e07aaf320bbe998d08dd99735b7075ee6727.
+See licenses/dsh-pet-MIT.txt.
+The configuration template, physics and interaction code retain upstream attributions.
+
+The software license does not cover external character art, video, fonts or sound.
+No pet artwork, user profiles, credentials or third-party runtimes are distributed here.

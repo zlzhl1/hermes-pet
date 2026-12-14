@@ -1,0 +1,33 @@
+{
+  "name": "@zlzhl1/hermes-pet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Transparent WebM desktop pets for Windows with a Hermes Desktop source integration.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "start": "node tools/start.mjs",
+    "test": "vitest run --root desktop electron --maxWorkers=3 --testTimeout=30000",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run build && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "electron": "44.9.3",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zlzhl1/hermes-pet.git"
+  },
+  "author": "zlzhl1"
+}

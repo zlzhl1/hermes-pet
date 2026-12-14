@@ -1,0 +1,14 @@
+{
+  // Supply your own alpha WebM in webm/idle.webm.
+  "pets": [{
+    "id": "first",
+    "name": "My Pet",
+    "size": 650,
+    "display": "desktop",
+    "fixedEnabled": false,
+    "balanceEnabled": false,
+    "workStatusEnabled": false,
+    "whisperEnabled": false,
+    "position": { "corner": "top-right", "marginX": 24, "marginY": 100 }
+  }]
+}
