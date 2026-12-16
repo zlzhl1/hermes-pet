@@ -1,15 +1,14 @@
-import { useVideoPetTouchMenu } from '@/components/pet/video-pet-touch-menu'
-import { useVideoPetHoverKeys } from '@/components/pet/video-pet-hover-keys'
-import { videoPetPress } from '@/components/pet/video-pet-press'
-import { videoPetFrame } from '../../../electron/video-pet-geometry'
-import { videoPetCursorStyle } from '@/components/pet/video-pet-cursor'
-import { playVideoPetClick } from '@/components/pet/video-pet-click-sound'
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { playVideoPetClick } from '@/components/pet/video-pet-click-sound'
+import { videoPetCursorStyle } from '@/components/pet/video-pet-cursor'
+import { useVideoPetHoverKeys } from '@/components/pet/video-pet-hover-keys'
 import { type VideoPetPlayback, VideoPetPlayer } from '@/components/pet/video-pet-player'
+import { videoPetPress } from '@/components/pet/video-pet-press'
+import { useVideoPetTouchMenu } from '@/components/pet/video-pet-touch-menu'
 
-
+import { videoPetFrame } from '../../../electron/video-pet-geometry'
 import type { VideoPet } from '../../../electron/video-pet-types'
 
 function DesktopVideoPet() {
@@ -20,16 +19,20 @@ function DesktopVideoPet() {
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const hover = useRef<{ x: number; y: number } | null>(null)
   const api = window.hermesDesktop?.videoPets
+
   const touchMenu = useVideoPetTouchMenu(target => {
-    if (pointer.current?.id !== target.pointerId) return
+    if (pointer.current?.id !== target.pointerId) {return}
     pointer.current = null
     setDragging(false)
     lastPress.current = undefined
+    playback.current?.releaseGrab()
     api?.drag('cancel')
     playback.current?.resume()
-    if (target.element.hasPointerCapture(target.pointerId)) target.element.releasePointerCapture(target.pointerId)
+
+    if (target.element.hasPointerCapture(target.pointerId)) {target.element.releasePointerCapture(target.pointerId)}
     api?.openMenu()
   })
+
   useVideoPetHoverKeys(
     () => !!hover.current && !!playback.current?.hit(hover.current.x, hover.current.y),
     action => {
@@ -103,9 +106,10 @@ function DesktopVideoPet() {
     touchMenu.arm(event)
     const press = videoPetPress(lastPress.current, performance.now())
     lastPress.current = press.next
+    playback.current.grab(event)
     api?.drag('start')
-    if (press.sling) api?.armSlingshot()
-    playback.current.cue('drag', true)
+
+    if (press.sling) {api?.armSlingshot()}
   }
 
   function end(event: PointerEvent<HTMLDivElement>, cancelled = false): void {
@@ -118,18 +122,17 @@ function DesktopVideoPet() {
     touchMenu.cancel()
     pointer.current = null
     setDragging(false)
-    if (!cancelled && Math.hypot(event.screenX - press.x, event.screenY - press.y) <= 4) void playVideoPetClick()
+    const scored = playback.current?.releaseGrab()
+    const clicked = !scored && !cancelled && Math.hypot(event.screenX - press.x, event.screenY - press.y) <= 4
+
+    if (clicked) {void playVideoPetClick()}
     api?.drag(cancelled ? 'cancel' : 'end')
 
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
 
-    if (
-      cancelled ||
-      Math.hypot(event.screenX - press.x, event.screenY - press.y) > 4 ||
-      !playback.current?.cue('click')
-    ) {
+    if (!clicked || !playback.current?.cue('click')) {
       playback.current?.resume()
     }
 
@@ -143,10 +146,8 @@ function DesktopVideoPet() {
   return (
     <div
       aria-label={pet.settings.name}
-      title={pet.settings.nameTooltipEnabled === false ? undefined : pet.settings.name}
-      data-video-pet-hit=""
-      style={{ ...videoPetCursorStyle(pet, dragging), ...videoPetFrame(pet.settings) }}
       className="fixed left-0 top-0 touch-none select-none overflow-hidden"
+      data-video-pet-hit=""
       onContextMenu={event => {
         event.preventDefault()
 
@@ -176,14 +177,16 @@ function DesktopVideoPet() {
       onPointerDown={start}
       onPointerMove={touchMenu.move}
       onPointerUp={end}
+      style={{ ...videoPetCursorStyle(pet, dragging), ...videoPetFrame(pet.settings) }}
+      title={pet.settings.nameTooltipEnabled === false ? undefined : pet.settings.name}
     >
       <VideoPetPlayer
-        onWalk={api?.walk}
         onFacing={api?.reportFacing}
         onPlayback={api?.reportPlayback}
-        surface="desktop"
+        onWalk={api?.walk}
         pet={pet}
         playbackRef={playback}
+        surface="desktop"
       />
     </div>
   )

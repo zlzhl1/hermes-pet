@@ -1,4 +1,5 @@
 import type { PortablePet } from './video-pet-browser-html'
+import { showVideoPetCatch } from './video-pet-catch'
 import { stepVideoPetDrag } from './video-pet-motion'
 import {
   requestMotionPermission,
@@ -85,6 +86,7 @@ let drag:
       trail: VideoPetDragSample[]
       moved: boolean
       held: boolean
+      scored: boolean
       timer: number
     }
   | undefined
@@ -237,9 +239,11 @@ video.onpointerdown = e => {
 
   video.setPointerCapture(e.pointerId)
   const start = sample(e)
+  const scored = showVideoPetCatch(e, flying ? state : null, width)
   flying = false
   drag = {
     id: e.pointerId,
+    scored,
     start,
     dx: start.x - state.x,
     dy: start.y - state.y,
@@ -298,7 +302,7 @@ function release(e: PointerEvent) {
   }
 
   if (!active.moved) {
-    if (e.type === 'pointerup') {
+    if (!active.scored && e.type === 'pointerup') {
       play(pick(pet.cues.click) ?? pick(pet.clips))
     }
 

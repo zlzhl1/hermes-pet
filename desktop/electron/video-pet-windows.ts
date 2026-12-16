@@ -91,7 +91,7 @@ interface OpenPetWindow {
   win: BrowserWindow
   pet: VideoPet
   hit: boolean
-  drag?: VideoPetDrag
+  drag?: VideoPetDrag & { caughtFlight: boolean }
   samples?: VideoPetDragSample[]
   flight?: VideoPetFlight
   dragFlight?: VideoPetFlight
@@ -1091,10 +1091,11 @@ class VideoPetWindows {
 
   private startDrag(entry: OpenPetWindow): void {
     const cursor = screen.getCursorScreenPoint()
+    const caughtFlight = !!entry.flight
     this.stopFlight(entry)
     this.stopWalk(entry, true)
     entry.sling = false
-    entry.drag = { start: cursor, origin: entry.win.getBounds(), overshoot: { x: 0, y: 0 } }
+    entry.drag = { start: cursor, origin: entry.win.getBounds(), overshoot: { x: 0, y: 0 }, caughtFlight }
     entry.samples = [{ ...cursor, time: performance.now() }]
     let last = performance.now()
     entry.timer = setInterval(() => {
@@ -1134,7 +1135,7 @@ class VideoPetWindows {
     }
 
     const bounds = entry.win.getBounds()
-    const origin = entry.drag.origin
+    const { origin, caughtFlight } = entry.drag
     const offscreen = screen.getAllDisplays().every(display => !videoPetIntersects(bounds, display.bounds))
     const power = entry.pet.settings.physics.throwPower
 
@@ -1146,7 +1147,11 @@ class VideoPetWindows {
     this.stopDrag(entry)
 
     if (bounds.x === origin.x && bounds.y === origin.y) {
-      this.updateBounds(entry)
+      if (caughtFlight) {
+        this.storeWindowPosition(entry, offscreen)
+      } else {
+        this.updateBounds(entry)
+      }
     } else if (offscreen || phase === 'cancel') {
       this.storeWindowPosition(entry, offscreen)
     } else {

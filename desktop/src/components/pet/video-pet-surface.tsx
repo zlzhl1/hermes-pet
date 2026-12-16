@@ -1,27 +1,26 @@
-import { useVideoPetTouchMenu } from './video-pet-touch-menu'
-import { $videoPetWorkDetails } from '@/store/video-pet-work-scope'
-import { useVideoPetShortcuts } from './video-pet-shortcuts'
-import { useVideoPetHoverKeys, VIDEO_PET_HOVER_KEYS } from './video-pet-hover-keys'
-import { videoPetCursorStyle } from './video-pet-cursor'
-import { playVideoPetClick } from './video-pet-click-sound'
-import { registerVideoPetReader } from '@/lib/video-pet-client'
 import { useStore } from '@nanostores/react'
 import { type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 
-import { VideoPetSpeechBubble } from './video-pet-speech-bubble'
-
+import { registerVideoPetReader } from '@/lib/video-pet-client'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $connection } from '@/store/session'
 import { $videoPetSessionWork, $videoPetWork, $videoPetWorkOwner } from '@/store/video-pet-work'
+import { $videoPetWorkDetails } from '@/store/video-pet-work-scope'
 import { $videoPets, videoPetScope } from '@/store/video-pets'
 
-import { videoPetPositionPath, videoPetScriptVelocity } from '../../../electron/video-pet-script-motion'
-import { VideoPetAppMotion } from './video-pet-app-motion'
 import { videoPetFrame, videoPetHome } from '../../../electron/video-pet-geometry'
+import { videoPetPositionPath, videoPetScriptVelocity } from '../../../electron/video-pet-script-motion'
 import { type VideoPet, videoPetInApp, type VideoPetPoint } from '../../../electron/video-pet-types'
 import { planVideoPetWalk, type VideoPetWalkRequest } from '../../../electron/video-pet-walk'
 
+import { VideoPetAppMotion } from './video-pet-app-motion'
+import { playVideoPetClick } from './video-pet-click-sound'
+import { videoPetCursorStyle } from './video-pet-cursor'
+import { useVideoPetHoverKeys, VIDEO_PET_HOVER_KEYS } from './video-pet-hover-keys'
 import { type VideoPetPlayback, VideoPetPlayer } from './video-pet-player'
+import { useVideoPetShortcuts } from './video-pet-shortcuts'
+import { VideoPetSpeechBubble } from './video-pet-speech-bubble'
+import { useVideoPetTouchMenu } from './video-pet-touch-menu'
 
 function placementKey(scope: string, id: string): string {
   return `hermes.desktop.video-pet-position.${scope}.${id}`
@@ -62,14 +61,16 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
   const api = window.hermesDesktop?.videoPets
 
   const touchMenu = useVideoPetTouchMenu(target => {
-    if (origin.current?.pointer !== target.pointerId) return
+    if (origin.current?.pointer !== target.pointerId) {return}
     origin.current = null
     setDragging(false)
+    playback.current?.releaseGrab()
     api?.drag('cancel', scope, pet.id)
     motion.current?.release(true)
     scriptMoving.current = false
     playback.current?.resume()
-    if (target.element.hasPointerCapture(target.pointerId)) target.element.releasePointerCapture(target.pointerId)
+
+    if (target.element.hasPointerCapture(target.pointerId)) {target.element.releasePointerCapture(target.pointerId)}
     api?.openMenu(scope, pet.id)
   })
 
@@ -166,6 +167,7 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
       },
       view: () => {
         const view = motionView.current
+
         return {
           point: walkPosition.current ?? { x: view.x, y: view.y },
           sleeping: view.pet.sleeping,
@@ -192,8 +194,10 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
     () =>
       registerVideoPetReader(scope, pet.id, () => {
         const observation = playback.current?.inspect()
-        if (!observation) return null
+
+        if (!observation) {return null}
         const current = motionView.current
+
         return {
           progress: observation.progress,
           pose: {
@@ -208,10 +212,11 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
   useEffect(
     () =>
       api?.onMotion((activeScope, id, command) => {
-        if (activeScope !== scope || id !== pet.id) return
+        if (activeScope !== scope || id !== pet.id) {return}
         const view = motionView.current
         const from = stopWalk() ?? { x: view.x, y: view.y }
         scriptMoving.current = true
+
         const target =
           command.kind === 'position'
             ? {
@@ -219,36 +224,43 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
                 y: command.y * view.viewport.height - view.frame.height / 2
               }
             : from
+
         const path =
           command.kind === 'position'
             ? videoPetPositionPath(from, target, command, view.pet.settings.physics.throwPower)
             : undefined
+
         if (command.kind === 'throw') {
           motion.current?.throw(
             from,
             videoPetScriptVelocity(command.angle, command.power, view.pet.settings.physics.throwPower)
           )
+
           return
         }
+
         const started = performance.now()
+
         const advance = (now: number) => {
           const point = path!(now - started)
           walkPosition.current = { x: point.x, y: point.y }
           setPosition(walkPosition.current)
-          if (point.done) stopWalk()
-          else walkFrame.current = requestAnimationFrame(advance)
+
+          if (point.done) {stopWalk()}
+          else {walkFrame.current = requestAnimationFrame(advance)}
         }
+
         walkFrame.current = requestAnimationFrame(advance)
       }),
     [api, scope, pet.id, stopWalk]
   )
 
   useEffect(() => {
-    if ((pet.lockedUntil ?? 0) > Date.now()) stopWalk()
+    if ((pet.lockedUntil ?? 0) > Date.now()) {stopWalk()}
   }, [pet.lockedUntil, stopWalk])
 
   function walk(request: VideoPetWalkRequest | null) {
-    if (scriptMoving.current || motion.current?.active) return
+    if (scriptMoving.current || motion.current?.active) {return}
     const point = stopWalk() ?? { x, y }
 
     if (!request || origin.current || pet.sleeping) {
@@ -296,6 +308,7 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
     }
 
     const point = stopWalk() ?? { x, y }
+    playback.current?.grab(event)
     api?.drag('start', scope, pet.id)
     scriptMoving.current = true
     motion.current?.begin(point, { x: event.clientX, y: event.clientY })
@@ -309,7 +322,6 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
     }
     event.currentTarget.setPointerCapture(event.pointerId)
     touchMenu.arm(event)
-    playback.current?.cue('drag', true)
   }
 
   function move(event: PointerEvent<HTMLDivElement>): void {
@@ -332,15 +344,21 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
     const moved = Math.hypot(event.screenX - origin.current.screenX, event.screenY - origin.current.screenY) > 4
     origin.current = null
     setDragging(false)
+    const scored = playback.current?.releaseGrab()
     api?.drag(cancelled ? 'cancel' : 'end', scope, pet.id)
-    if (!cancelled && !moved) void playVideoPetClick(scope, pet.id)
+    const clicked = !scored && !cancelled && !moved
+
+    if (clicked) {void playVideoPetClick(scope, pet.id)}
 
     const flying = motion.current?.release(cancelled) ?? false
+
     if (event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    if (flying) return
+      {event.currentTarget.releasePointerCapture(event.pointerId)}
+
+    if (flying) {return}
     scriptMoving.current = false
-    if (cancelled || moved || !playback.current?.cue('click')) {
+
+    if (!clicked || !playback.current?.cue('click')) {
       playback.current?.resume()
     }
   }
@@ -352,17 +370,23 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
       style={{ left: x, top: y, width: home.width, height: home.height }}
     >
       <VideoPetPlayer
-        onWalk={walk}
         onPlayback={(id, status, reason) =>
           window.hermesDesktop?.videoPets?.reportPlayback(id, status, reason, scope, pet.id)
         }
+        onWalk={walk}
         pet={pet}
         playbackRef={playback}
       />
       <VideoPetSpeechBubble pet={pet} stageWidth={frame.width} />
       <div
-        data-video-pet-hit=""
+        className="pointer-events-auto absolute inset-y-[8%] touch-none"
+        data-context-menu-skip=""
         data-hover-keys={VIDEO_PET_HOVER_KEYS}
+        data-video-pet-hit=""
+        onContextMenu={openMenu}
+        onLostPointerCapture={event => end(event, true)}
+        onPointerCancel={event => end(event, true)}
+        onPointerDown={start}
         onPointerEnter={event => {
           event.currentTarget.dataset.hoverKeyActive = 'true'
           hovered.current = true
@@ -371,13 +395,6 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
           delete event.currentTarget.dataset.hoverKeyActive
           hovered.current = false
         }}
-        className="pointer-events-auto absolute inset-y-[8%] touch-none"
-        title={pet.settings.nameTooltipEnabled === false ? undefined : pet.settings.name}
-        data-context-menu-skip=""
-        onContextMenu={openMenu}
-        onLostPointerCapture={event => end(event, true)}
-        onPointerCancel={event => end(event, true)}
-        onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
         style={{
@@ -385,6 +402,7 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
           left: bodyLeft * home.width,
           width: pet.bodyWidthRatio * home.width
         }}
+        title={pet.settings.nameTooltipEnabled === false ? undefined : pet.settings.name}
       />
     </div>
   )
@@ -449,5 +467,5 @@ export function VideoPetSurface() {
 
   return snapshot.pets
     .filter(videoPetInApp)
-    .map(pet => <InAppVideoPet key={scope + pet.id} pet={pet} scope={scope} scene={scene.current} />)
+    .map(pet => <InAppVideoPet key={scope + pet.id} pet={pet} scene={scene.current} scope={scope} />)
 }

@@ -3,6 +3,7 @@ import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState
 import type { VideoPetObservation } from '@/lib/video-pet-client'
 
 import { videoPetHasIdleActions, videoPetIdleAction } from '../../../electron/video-pet-animation'
+import { type PetPressPoint, showVideoPetCatch } from '../../../electron/video-pet-catch'
 import type { VideoPetMotionFeedback } from '../../../electron/video-pet-motion'
 import type {
   VideoPet,
@@ -18,6 +19,8 @@ import type { VideoPetWalkRequest } from '../../../electron/video-pet-walk'
 import { videoPetLocalPoint, VideoPetVisualMotion } from './video-pet-visual-motion'
 
 export interface VideoPetPlayback {
+  grab: (event: PetPressPoint) => void
+  releaseGrab: () => boolean
   motion: (frame: VideoPetMotionFeedback) => void
   inspect: () => VideoPetObservation
   cue: (cue: VideoPetCue, loop?: boolean) => boolean
@@ -54,7 +57,8 @@ export function VideoPetPlayer({
   const first = useRef<HTMLVideoElement>(null)
   const second = useRef<HTMLVideoElement>(null)
   const videos = [first, second] as const
-  const flying = useRef(false)
+  const flight = useRef<VideoPetMotionFeedback | null>(null)
+  const grab = useRef<{ scored: boolean } | null>(null)
   const visual = useRef<VideoPetVisualMotion | null>(null)
   visual.current ??= new VideoPetVisualMotion(() => [first.current, second.current])
   useEffect(() => () => visual.current?.dispose(), [])
@@ -101,6 +105,7 @@ export function VideoPetPlayer({
       if (command?.facing) {
         facing.current = command.facing === 'left' ? 1 : -1
       }
+
       const ticket = ++revision.current
       const front = (active.current === 0 ? first : second).current
       const index = active.current === 0 ? 1 : 0
@@ -141,12 +146,14 @@ export function VideoPetPlayer({
             if (command) {
               reporter.current?.(command.playbackId, 'playing')
             }
+
             walk(front.duration)
           }
         } catch {
           if (ticket === revision.current) {
             finishExternal('failed', 'media-play-failed')
           }
+
           onWalk?.(null)
         }
 
@@ -190,6 +197,7 @@ export function VideoPetPlayer({
       if (command) {
         reporter.current?.(command.playbackId, 'playing')
       }
+
       walk(back.duration)
     },
     [finishExternal, onWalk, onFacing, pet.actionGroups, pet.cues.move]
@@ -197,7 +205,7 @@ export function VideoPetPlayer({
 
   const cue = useCallback(
     (name: VideoPetCue, loop = false): boolean => {
-      if (locked || sleepCycle.current || external.current) {
+      if (locked || sleepCycle.current || external.current || (grab.current && name !== 'drag')) {
         return false
       }
 
@@ -232,9 +240,10 @@ export function VideoPetPlayer({
   )
 
   const resume = useCallback(() => {
-    if (flying.current && cue('drag', true)) {
+    if (flight.current && cue('drag', true)) {
       return
     }
+
     const state = activeWork.current
 
     if (!state || state === 'success' || state === 'error' || !cue(state, true)) {
@@ -302,7 +311,7 @@ export function VideoPetPlayer({
   )
 
   const resumeAfterClip = useCallback(() => {
-    if (flying.current) {
+    if (flight.current) {
       resume()
 
       return
@@ -329,9 +338,23 @@ export function VideoPetPlayer({
   }, [finishExternal])
 
   useImperativeHandle(playbackRef, () => ({
+    grab: event => {
+      const width = first.current?.parentElement?.clientWidth ?? pet.settings.width
+      grab.current = { scored: showVideoPetCatch(event, flight.current, width) }
+      flight.current = null
+      visual.current?.update({ vx: 0, vy: 0, active: false }, false)
+      cue('drag', true)
+    },
+    releaseGrab: () => {
+      const scored = grab.current?.scored ?? false
+      grab.current = null
+
+      return scored
+    },
     motion: frame => {
-      const changed = flying.current !== frame.active
-      flying.current = frame.active
+      if (grab.current) {return}
+      const changed = Boolean(flight.current) !== frame.active
+      flight.current = frame.active ? frame : null
       visual.current?.update(frame, pet.settings.physics.flightTilt !== false)
 
       if ((frame.impact ?? 0) >= 300 && pet.settings.physics.impactAnimEnabled) {
@@ -437,6 +460,7 @@ export function VideoPetPlayer({
     if (!deadline) {
       return
     }
+
     const timer = setTimeout(() => setLockClock(Date.now()), Math.max(0, deadline - Date.now()) + 1)
 
     return () => clearTimeout(timer)
@@ -447,6 +471,7 @@ export function VideoPetPlayer({
       if (previouslyLocked.current === next) {
         return
       }
+
       previouslyLocked.current = next
 
       if (!next) {
@@ -485,6 +510,7 @@ export function VideoPetPlayer({
       if (command.playbackId === consumed.current || (command.surface !== 'both' && command.surface !== surface)) {
         return
       }
+
       consumed.current = command.playbackId
       sleepCycle.current = null
       void switchClip(command.clip, false, command)
