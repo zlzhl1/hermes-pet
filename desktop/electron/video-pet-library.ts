@@ -425,7 +425,7 @@ export class VideoPetLibrary {
 
   private readonly roleImports = new Map<string, Promise<VideoPetSnapshot>>()
 
-  async ensureRole(scope: string, role: { key: string; version: string; config: string }, restore = false) {
+  async ensureRole(scope: string, role: { key: string; version: string; config: string; catalog?: Record<string, unknown> }, restore = false) {
     if (!/^[a-z][a-z0-9-]{0,48}$/.test(role.key)) {throw Error('Invalid role key')}
     const marker = `bundled-${role.key}.json` as const
     const target = path.join(this.directory(scope), marker)
@@ -443,11 +443,11 @@ export class VideoPetLibrary {
 
       if (source.pets.length !== 1) {throw Error('Expected one instance in bundled role')}
       const pet = source.pets[0]
-      pet.bundledRole = { key: role.key, version: role.version }
+      pet.bundledRole = { key: role.key, version: role.version, catalog: role.catalog }
       pet.entryId = role.key
       pet.settings = { ...pet.settings, placement: 'desktop' }
       const snapshot = await this.install(scope, source, await packFingerprint(source), existing?.assetId)
-      this.saveJson(scope, marker, { version: role.version })
+      if (!existsSync(target)) {this.saveJson(scope, marker, { version: role.version })}
 
       return snapshot
     })().finally(() => this.roleImports.delete(target))
@@ -1138,7 +1138,10 @@ export class VideoPetLibrary {
 
       const next = replacing
         ? records.map(old => old.assetId === replacing ? {
-            ...old, ...newPets[0], id: old.id, settings: old.settings, entryId: old.entryId,
+            ...old, ...newPets[0], id: old.id, entryId: old.entryId,
+            settings: old.settings.speech?.whisperPrompt === old.entryPrompt
+              ? settingsFor({ speech: { ...old.settings.speech, whisperPrompt: newPets[0].entryPrompt } }, old.settings)
+              : old.settings,
             chatSessionId: old.chatSessionId, desktopPosition: old.desktopPosition
           } : old)
         : [...records, ...(role ? newPets : this.importedDefaults(scope, newPets))]

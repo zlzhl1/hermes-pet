@@ -74,6 +74,13 @@ function DesktopVideoPet() {
       return
     }
 
+    const trackPanel = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('.companion-panel')) {
+        hover.current = { x: event.clientX, y: event.clientY }
+        api.setHit(true)
+      }
+    }
+    window.addEventListener('mousemove', trackPanel, true)
     const timer = setInterval(() => {
       if (!pointer.current && hover.current) {
         api.setHit(
@@ -83,7 +90,10 @@ function DesktopVideoPet() {
       }
     }, 80)
 
-    return () => clearInterval(timer)
+    return () => {
+      window.removeEventListener('mousemove', trackPanel, true)
+      clearInterval(timer)
+    }
   }, [api, pet])
 
   function start(event: PointerEvent<HTMLDivElement>): void {
