@@ -423,6 +423,40 @@ export class VideoPetLibrary {
     await this.bundledImport
   }
 
+  private readonly roleImports = new Map<string, Promise<VideoPetSnapshot>>()
+
+  async ensureRole(scope: string, role: { key: string; version: string; config: string }, restore = false) {
+    if (!/^[a-z][a-z0-9-]{0,48}$/.test(role.key)) {throw Error('Invalid role key')}
+    const marker = `bundled-${role.key}.json` as const
+    const target = path.join(this.directory(scope), marker)
+    const running = this.roleImports.get(target)
+
+    if (running) {return running}
+    const existing = this.records(scope).find(pet => pet.bundledRole?.key === role.key)
+
+    if (existing?.bundledRole?.version === role.version || (!existing && existsSync(target) && !restore)) {
+      return this.snapshot(scope)
+    }
+
+    const importing = (async () => {
+      const source = await readVideoPetPack(role.config)
+
+      if (source.pets.length !== 1) {throw Error('Expected one instance in bundled role')}
+      const pet = source.pets[0]
+      pet.bundledRole = { key: role.key, version: role.version }
+      pet.entryId = role.key
+      pet.settings = { ...pet.settings, placement: 'desktop' }
+      const snapshot = await this.install(scope, source, await packFingerprint(source), existing?.assetId)
+      this.saveJson(scope, marker, { version: role.version })
+
+      return snapshot
+    })().finally(() => this.roleImports.delete(target))
+
+    this.roleImports.set(target, importing)
+
+    return importing
+  }
+
   private records(scope: string): StoredPet[] {
     const existing = this.profiles.get(scope)
 
@@ -491,7 +525,7 @@ export class VideoPetLibrary {
 
   private saveJson(
     scope: string,
-    filename: 'pets.json' | 'organizer.json' | 'compatibility.json' | 'chat.json' | 'legacy-imports.json',
+    filename: 'pets.json' | 'organizer.json' | 'compatibility.json' | 'chat.json' | 'legacy-imports.json' | `bundled-${string}.json`,
     value: unknown
   ): void {
     const directory = this.directory(scope)
@@ -1051,7 +1085,7 @@ export class VideoPetLibrary {
     })
   }
 
-  private async install(scope: string, source: VideoPetSource, packKey?: string): Promise<VideoPetSnapshot> {
+  private async install(scope: string, source: VideoPetSource, packKey?: string, replacing?: string): Promise<VideoPetSnapshot> {
     const assetId = randomUUID()
     const directory = this.directory(scope)
     const assetDirectory = path.join(directory, assetId)
@@ -1081,7 +1115,7 @@ export class VideoPetLibrary {
         clips.push({ id, name })
       }
 
-      if (packKey && this.records(scope).some(pet => pet.packKey === packKey)) {
+      if (packKey && !source.pets[0]?.bundledRole && this.records(scope).some(pet => pet.packKey === packKey)) {
         await Promise.all(clipFiles.map(file => unlink(file)))
         await rmdir(assetDirectory)
 
@@ -1099,7 +1133,18 @@ export class VideoPetLibrary {
         packIndex
       }))
 
-      const snapshot = this.save(scope, [...this.records(scope), ...this.importedDefaults(scope, newPets)])
+      const records = this.records(scope)
+      const role = newPets[0]?.bundledRole
+
+      const next = replacing
+        ? records.map(old => old.assetId === replacing ? {
+            ...old, ...newPets[0], id: old.id, settings: old.settings, entryId: old.entryId,
+            chatSessionId: old.chatSessionId, desktopPosition: old.desktopPosition
+          } : old)
+        : [...records, ...(role ? newPets : this.importedDefaults(scope, newPets))]
+
+      if (replacing && !next.some(item => item.assetId === assetId)) {throw Error('Role removed while updating')}
+      const snapshot = this.save(scope, next)
 
       for (const pet of newPets) {
         this.indexClips(directory, pet)
@@ -1377,6 +1422,7 @@ export class VideoPetLibrary {
 
     const copy: StoredPet = {
       id: randomUUID(),
+      bundledRole: source.bundledRole,
       assetId,
       settings: settingsFor({ name }, source.settings),
       clips,

@@ -1,4 +1,4 @@
-import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 
 import type { VideoPetObservation } from '@/lib/video-pet-client'
 
@@ -16,6 +16,7 @@ import type {
 } from '../../../electron/video-pet-types'
 import type { VideoPetWalkRequest } from '../../../electron/video-pet-walk'
 
+import { videoPetRole } from './video-pet-role'
 import { videoPetLocalPoint, VideoPetVisualMotion } from './video-pet-visual-motion'
 
 export interface VideoPetPlayback {
@@ -38,8 +39,7 @@ interface VideoPetPlayerProps {
   onFacing?: (facing: 'left' | 'right') => void
 }
 
-function getCueClip(pet: VideoPet, cue: VideoPetCue, previous?: string): VideoPetClip | undefined {
-  const names = pet.cues[cue] ?? []
+function getCueClip(pet: VideoPet, cue: VideoPetCue, previous?: string, names = pet.cues[cue] ?? []): VideoPetClip | undefined {
   const matched = pet.clips.filter(clip => names.includes(clip.name))
   const next = matched.length > 1 ? matched.filter(clip => clip.id !== previous) : matched
 
@@ -55,6 +55,8 @@ export function VideoPetPlayer({
   onFacing
 }: VideoPetPlayerProps) {
   const first = useRef<HTMLVideoElement>(null)
+  const role = useMemo(() => videoPetRole(pet), [pet.id, pet.bundledRole?.version])
+  useEffect(() => role?.mount(), [role])
   const second = useRef<HTMLVideoElement>(null)
   const videos = [first, second] as const
   const flight = useRef<VideoPetMotionFeedback | null>(null)
@@ -147,6 +149,7 @@ export function VideoPetPlayer({
               reporter.current?.(command.playbackId, 'playing')
             }
 
+            role?.started(clip.name)
             walk(front.duration)
           }
         } catch {
@@ -198,9 +201,10 @@ export function VideoPetPlayer({
         reporter.current?.(command.playbackId, 'playing')
       }
 
+      role?.started(clip.name)
       walk(back.duration)
     },
-    [finishExternal, onWalk, onFacing, pet.actionGroups, pet.cues.move]
+    [finishExternal, onWalk, onFacing, pet.actionGroups, pet.cues.move, role]
   )
 
   const cue = useCallback(
@@ -223,7 +227,7 @@ export function VideoPetPlayer({
         return true
       }
 
-      const clip = getCueClip(pet, name, last.current)
+      const clip = getCueClip(pet, name, last.current, role?.select(pet.cues[name] ?? []))
 
       if (!clip) {
         return false
@@ -236,7 +240,7 @@ export function VideoPetPlayer({
 
       return true
     },
-    [locked, onWalk, pet, switchClip]
+    [locked, onWalk, pet, role, switchClip]
   )
 
   const resume = useCallback(() => {
@@ -272,7 +276,7 @@ export function VideoPetPlayer({
 
   const setSleepPhase = useCallback(
     (phase: VideoPetSleepPhase, profile: VideoPetSleepProfile) => {
-      const names = profile[phase]
+      const names = role?.select(profile[phase]) ?? profile[phase]
       const clips = pet.clips.filter(clip => names.includes(clip.name))
       const clip = clips[Math.floor(Math.random() * clips.length)]
 
@@ -283,7 +287,7 @@ export function VideoPetPlayer({
       sleepCycle.current = { profile, phase }
       void switchClip(clip, phase === 'loop')
     },
-    [pet.clips, switchClip]
+    [pet.clips, role, switchClip]
   )
 
   const applySleep = useCallback(
@@ -297,7 +301,9 @@ export function VideoPetPlayer({
       const current = sleepCycle.current
 
       if (sleeping && (!current || current.phase === 'end')) {
-        const choices = pet.sleepProfiles ?? []
+        const profiles = pet.sleepProfiles ?? []
+        const starts = role?.select(profiles.flatMap(item => item.start))
+        const choices = starts ? profiles.filter(item => item.start.some(name => starts.includes(name))) : profiles
         const profile = pet.sleepProfile ?? choices[Math.floor(Math.random() * choices.length)]
 
         if (profile) {
@@ -307,7 +313,7 @@ export function VideoPetPlayer({
         setSleepPhase('end', current.profile)
       }
     },
-    [locked, pet.sleepProfile, pet.sleepProfiles, setSleepPhase]
+    [locked, pet.sleepProfile, pet.sleepProfiles, role, setSleepPhase]
   )
 
   const resumeAfterClip = useCallback(() => {
@@ -323,14 +329,16 @@ export function VideoPetPlayer({
       return
     }
 
-    const clip = videoPetIdleAction(pet, last.current, Math.random, Boolean(onWalk))
+    if (grab.current) {return}
+    const next = role?.next(animationName.current, facing.current < 0 ? 'right' : 'left', pet.settings.fixed || !onWalk)
+    const clip = next ? pet.clips.find(item => item.name === next) : videoPetIdleAction(pet, last.current, Math.random, Boolean(onWalk))
 
     if (clip) {
       void switchClip(clip, false)
     } else {
       cue('idle')
     }
-  }, [cue, onWalk, pet, resume, switchClip])
+  }, [cue, onWalk, pet, resume, role, switchClip])
 
   const cancelPlayback = useCallback(() => {
     revision.current += 1
@@ -381,6 +389,12 @@ export function VideoPetPlayer({
     cue,
     resume,
     play: id => {
+      if (role && typeof id === 'string' && id.startsWith('@role/')) {
+        role.command(id.slice(6))
+
+        return true
+      }
+
       if (sleepCycle.current) {
         return false
       }

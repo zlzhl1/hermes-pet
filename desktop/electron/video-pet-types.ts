@@ -91,6 +91,7 @@ export interface VideoPetActionGroup {
 
 export interface VideoPet {
   id: string
+  bundledRole?: { key: string; version: string }
   entryId?: string
   entryPrompt?: string
   legacyId?: string

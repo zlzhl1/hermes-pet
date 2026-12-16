@@ -77,7 +77,7 @@ function DesktopVideoPet() {
     const timer = setInterval(() => {
       if (!pointer.current && hover.current) {
         api.setHit(
-          !!document.elementFromPoint(hover.current.x, hover.current.y)?.closest('[data-video-pet-bubble]') ||
+          !!document.elementFromPoint(hover.current.x, hover.current.y)?.closest('[data-video-pet-bubble], .companion-panel') ||
             (playback.current?.hit(hover.current.x, hover.current.y) ?? false)
         )
       }
@@ -168,7 +168,7 @@ function DesktopVideoPet() {
 
         if (!pointer.current) {
           api?.setHit(
-            !!(event.target as Element).closest('[data-video-pet-bubble]') ||
+            !!(event.target as Element).closest('[data-video-pet-bubble], .companion-panel') ||
               (playback.current?.hit(event.clientX, event.clientY) ?? false)
           )
         }

@@ -102,6 +102,8 @@ interface OpenPetWindow {
 }
 
 interface VideoPetWindowDeps {
+  bundledRoles?: () => Array<{ key: string; version: string; config: string }>
+  roleMenu?: (pet: VideoPet, play: (command: string) => void) => MenuItemConstructorOptions[]
   secrets: { encrypt: (secret: string) => unknown; decrypt: (envelope: unknown) => string }
   mainWindow: () => BrowserWindow | null
   rendererUrl: () => string
@@ -1379,6 +1381,8 @@ class VideoPetWindows {
       settings: () => this.openPanel('pets')
     })
 
+    items.unshift(...(this.deps.roleMenu?.(pet, playHere) ?? []))
+
     if (items.length) {
       this.contextMenu.open(items, win)
     }
@@ -1477,6 +1481,13 @@ class VideoPetWindows {
     )
   }
 
+  async syncRole(role: { key: string; version: string; config: string }, restore = false) {
+    const scope = this.activeScope()
+
+    if (scope !== JSON.stringify(['local', 'default'])) {throw Error('Select the default local profile')}
+    this.publish(await this.library.ensureRole(scope, role, restore))
+  }
+
   install(): void {
     this.enabled = true
     protocol.handle(VIDEO_PET_SCHEME, async request => {
@@ -1525,6 +1536,16 @@ class VideoPetWindows {
           await this.library.ensureBundledPet(scope, process.resourcesPath)
         } catch (error) {
           this.deps.reportError('Bundled desktop pet import failed: ' + String(error))
+        }
+
+        if (scope === JSON.stringify(['local', 'default'])) {
+          try {
+            for (const role of this.deps.bundledRoles?.() ?? []) {
+              await this.library.ensureRole(scope, role)
+            }
+          } catch (error) {
+            this.deps.reportError('Additional desktop pet import failed: ' + String(error))
+          }
         }
       }
 
