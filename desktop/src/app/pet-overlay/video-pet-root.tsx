@@ -69,17 +69,18 @@ function DesktopVideoPet() {
     }
   }, [api])
 
+  function trackPanel(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('.companion-panel')) {
+      hover.current = { x: event.clientX, y: event.clientY }
+      api?.setHit(true)
+    }
+  }
+
   useEffect(() => {
     if (!api || !pet) {
       return
     }
 
-    const trackPanel = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest('.companion-panel')) {
-        hover.current = { x: event.clientX, y: event.clientY }
-        api.setHit(true)
-      }
-    }
     window.addEventListener('mousemove', trackPanel, true)
     const timer = setInterval(() => {
       if (!pointer.current && hover.current) {

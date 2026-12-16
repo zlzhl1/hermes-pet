@@ -56,7 +56,6 @@ export function VideoPetPlayer({
 }: VideoPetPlayerProps) {
   const first = useRef<HTMLVideoElement>(null)
   const role = useMemo(() => videoPetRole(pet), [pet.id, pet.bundledRole?.version])
-  const activeVersion = useRef(pet.bundledRole?.version)
   useEffect(() => role?.mount(), [role])
   const second = useRef<HTMLVideoElement>(null)
   const videos = [first, second] as const
@@ -462,14 +461,10 @@ export function VideoPetPlayer({
   }))
 
   useEffect(() => {
-    if (activeVersion.current !== pet.bundledRole?.version) {
-      activeVersion.current = pet.bundledRole?.version
-      last.current = undefined
-    }
-    if (!last.current) {
+    if (!last.current || (pet.bundledRole && !pet.clips.some(clip => clip.id === last.current))) {
       cue('idle')
     }
-  }, [cue, pet.bundledRole?.version])
+  }, [cue, pet.bundledRole, pet.clips])
 
   useEffect(() => cancelPlayback, [cancelPlayback])
 
