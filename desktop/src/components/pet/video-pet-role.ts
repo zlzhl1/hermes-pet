@@ -1,6 +1,10 @@
 import type { VideoPet } from '../../../electron/video-pet-types'
 
+import { pluginPlayer } from './video-pet-plugin-player'
+
 export interface VideoPetRole {
+  menu?: () => unknown
+  map?: (name: string) => string
   mount: () => () => void
   command: (command: string) => void
   started: (clip: string) => void
@@ -15,5 +19,5 @@ export function registerVideoPetRole(key: string, create: (pet: VideoPet) => Vid
 }
 
 export function videoPetRole(pet: VideoPet) {
-  return pet.bundledRole && roles.get(pet.bundledRole.key)?.(pet)
+  return pet.bundledRole && (roles.get(pet.bundledRole.key)?.(pet) ?? pluginPlayer(pet))
 }

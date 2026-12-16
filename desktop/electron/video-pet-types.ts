@@ -333,7 +333,8 @@ export interface VideoPetBridge {
   setSleeping: (scope: string, id: string, sleeping: boolean) => Promise<VideoPetResult>
   wakeWindowPet: () => void
   walk: (request: VideoPetWalkRequest | null) => void
-  openMenu: (scope?: string, petId?: string) => void
+  roleProgram?: (id: string) => Promise<RoleProgram | null>
+  openMenu: (scope?: string, petId?: string, menu?: unknown) => void
   onAppMenuAction: (callback: (scope: string, petId: string, clipId: string | string[] | null) => void) => () => void
   onMotion: (callback: (scope: string, petId: string, command: VideoPetMotionCommand) => void) => () => void
   onPhysics: (callback: (frame: VideoPetMotionFeedback) => void) => () => void
@@ -366,3 +367,5 @@ export function videoPetOnDesktop(pet: VideoPet): boolean {
 export function videoPetInApp(pet: VideoPet): boolean {
   return pet.settings.placement === 'app' || pet.settings.placement === 'both'
 }
+
+import type { RoleProgram } from './video-pet-plugin'

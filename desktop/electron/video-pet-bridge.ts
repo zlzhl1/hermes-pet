@@ -176,7 +176,8 @@ export const videoPetBridge = {
   setSleeping: (scope, id, sleeping) => ipcRenderer.invoke('hermes:video-pet:sleep', scope, id, sleeping),
   wakeWindowPet: () => ipcRenderer.send('hermes:video-pet:wake'),
   walk: request => ipcRenderer.send('hermes:video-pet:walk', request),
-  openMenu: (scope, petId) => ipcRenderer.send('hermes:video-pet:menu', scope, petId),
+  roleProgram: id => ipcRenderer.invoke('hermes:video-pet:role-program', id),
+  openMenu: (scope, petId, menu) => ipcRenderer.send('hermes:video-pet:menu', scope, petId, menu),
   onAppMenuAction: callback => {
     const listener = (_event, scope: string, petId: string, clipId: string | string[] | null) => callback(scope, petId, clipId)
     ipcRenderer.on('hermes:video-pet:app-menu-action', listener)

@@ -20,6 +20,41 @@ Hermes Pet v0.1 is a source integration for a compatible Windows Electron host. 
 6. Connect the tray menu, recall, main-window restore and `createVideoPetStartup` callbacks. `--pet-only` hides the primary window when the tray and a visible desktop pet are available. The process remains running.
 7. An optional, separately authorized role may be placed at `resources/video-pet-default/config.jsonc` with its media. Only a new local default profile without a saved pet list is seeded. Reopening a saved empty list must not reinstall a deleted role.
 
+## Versioned role plugins
+
+Supply an ordered `bundledRoles()` array of `{ key, version, config, primary? }` and a
+`roleProgram(key, version)` resolver on the window manager. Return only the exact
+installed version as `{ api: 1, key, version, source }`. The optional first primary
+role adopts a matching legacy default instance. A saved removal is respected.
+After staging and validating an update, switch the resolver and call
+`syncRole(role, false)`. Pass true only on explicit restore. The host owns
+distribution, integrity checks, previous versions and rollback.
+
+Bundle the pinned QuickJS dependencies in the renderer. Each instance runs a
+synchronous script in a separate QuickJS context. No DOM, Node, network or host
+IPC is provided to the guest. Inputs and outputs are JSON. A minimal program is
+
+```js
+globalThis.createPetPlugin = (pet, saved) => {
+  let count = Number(saved) || 0
+  return (event, value) => {
+    if (event === 'menu') return { menu: [{ label: 'Count', command: 'count' }] }
+    if (event === 'command' && value === 'count') return { message: String(count) }
+    if (event === 'next') return { clip: pet.cues.idle[0], storage: String(++count) }
+    return {}
+  }
+}
+```
+
+Input fields are id, clips (names), cues, groups, events and weights. Handle
+`mount`, `tick`, `started(name)`, `next({ended, facing, fixed})`, `select(names)`,
+`map(name)`, `menu` and `command(string)`. Return an empty object to delegate.
+Use `names` for cue subsets and `clip` for installed media. Menu items have a label
+and either a command or children. The optional panel is host-rendered text,
+buttons and local clip previews (see video-pet-plugin-panel.ts). Storage is an
+opaque string per instance, shared across versions. Keep its format backward
+compatible. A failed handler disables the instance plugin until remount.
+
 ## Release checks
 
 Validate fresh start, hidden-window fallback, removal, restart, profile isolation, two-screen drag and recall against the host build. Exercise model features with an isolated account. Keep the HTTP compatibility service opt-in and on loopback. Treat third-party extensions as executable code.

@@ -71,7 +71,7 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
     playback.current?.resume()
 
     if (target.element.hasPointerCapture(target.pointerId)) {target.element.releasePointerCapture(target.pointerId)}
-    api?.openMenu(scope, pet.id)
+    api?.openMenu(scope, pet.id, playback.current?.menu())
   })
 
   function openMenu(event: MouseEvent<HTMLDivElement>) {
@@ -81,7 +81,7 @@ function InAppVideoPet({ pet, scope, scene }: { pet: VideoPet; scope: string; sc
 
     event.preventDefault()
     event.stopPropagation()
-    api.openMenu(scope, pet.id)
+    api.openMenu(scope, pet.id, playback.current?.menu())
   }
 
   useEffect(() => {

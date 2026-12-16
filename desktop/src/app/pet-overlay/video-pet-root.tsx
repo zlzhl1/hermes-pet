@@ -30,7 +30,7 @@ function DesktopVideoPet() {
     playback.current?.resume()
 
     if (target.element.hasPointerCapture(target.pointerId)) {target.element.releasePointerCapture(target.pointerId)}
-    api?.openMenu()
+    api?.openMenu(undefined, undefined, playback.current?.menu())
   })
 
   useVideoPetHoverKeys(
@@ -164,7 +164,7 @@ function DesktopVideoPet() {
         event.preventDefault()
 
         if (playback.current?.hit(event.clientX, event.clientY)) {
-          api?.openMenu()
+          api?.openMenu(undefined, undefined, playback.current?.menu())
         }
       }}
       onLostPointerCapture={event => end(event, true)}

@@ -425,7 +425,7 @@ export class VideoPetLibrary {
 
   private readonly roleImports = new Map<string, Promise<VideoPetSnapshot>>()
 
-  async ensureRole(scope: string, role: { key: string; version: string; config: string; catalog?: Record<string, unknown> }, restore = false) {
+  async ensureRole(scope: string, role: { key: string; version: string; config: string; primary?: boolean; catalog?: Record<string, unknown> }, restore = false) {
     if (!/^[a-z][a-z0-9-]{0,48}$/.test(role.key)) {throw Error('Invalid role key')}
     const marker = `bundled-${role.key}.json` as const
     const target = path.join(this.directory(scope), marker)
@@ -444,7 +444,24 @@ export class VideoPetLibrary {
       if (source.pets.length !== 1) {throw Error('Expected one instance in bundled role')}
       const pet = source.pets[0]
       pet.bundledRole = { key: role.key, version: role.version, catalog: role.catalog }
-      pet.entryId = role.key
+      const records = this.records(scope)
+
+      if (role.primary && !existing && !restore && existsSync(path.join(this.directory(scope), 'pets.json'))) {
+        const legacy = records.find(item => !item.bundledRole && item.entryId === 'main' &&
+          item.legacyId === pet.legacyId && item.clips.length === source.clips.size &&
+          item.clips.every(clip => source.clips.has(clip.name)))
+
+        if (legacy) {
+          this.save(scope, records.map(item => item.assetId === legacy.assetId
+            ? { ...item, bundledRole: pet.bundledRole } : item))
+        }
+
+        this.saveJson(scope, marker, { version: role.version })
+
+        return this.snapshot(scope)
+      }
+
+      pet.entryId = role.primary && !records.some(item => item.entryId === 'main') ? 'main' : role.key
       pet.settings = { ...pet.settings, placement: 'desktop' }
       const snapshot = await this.install(scope, source, await packFingerprint(source), existing?.assetId)
 

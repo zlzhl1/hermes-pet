@@ -54,6 +54,7 @@ import { installVideoPetOrganizerIpc } from './video-pet-organizer-ipc'
 import { installVideoPetPackIpc } from './video-pet-pack-ipc'
 import { PetPageVisibility } from './video-pet-page-visibility'
 import { VideoPetPanelWindows } from './video-pet-panel-windows'
+import { type RoleMenu, type RoleProgram, safeRoleMenu } from './video-pet-plugin'
 import { VideoPetPopup } from './video-pet-popup'
 import { PetProviderAudio } from './video-pet-providers'
 import { type VideoPetDragSample, videoPetSlingshot, videoPetThrowVelocity } from './video-pet-release'
@@ -102,7 +103,8 @@ interface OpenPetWindow {
 }
 
 interface VideoPetWindowDeps {
-  bundledRoles?: () => Array<{ key: string; version: string; config: string }>
+  bundledRoles?: () => Array<{ key: string; version: string; config: string; primary?: boolean }>
+  roleProgram?: (key: string, version: string) => RoleProgram | null
   roleMenu?: (pet: VideoPet, play: (command: string) => void) => MenuItemConstructorOptions[]
   secrets: { encrypt: (secret: string) => unknown; decrypt: (envelope: unknown) => string }
   mainWindow: () => BrowserWindow | null
@@ -1291,7 +1293,7 @@ class VideoPetWindows {
   private readonly feeding = new VideoPetFeeding()
   private readonly contextMenu = new VideoPetPopup()
 
-  private openMenu(pet: VideoPet, win: BrowserWindow, scope: string, desktop: boolean): void {
+  private openMenu(pet: VideoPet, win: BrowserWindow, scope: string, desktop: boolean, menu?: unknown): void {
     const language = app.getLocale().startsWith('zh') ? 'zh' : 'en'
     const { id } = pet
     const sleeping = this.sleeping.has(id)
@@ -1382,6 +1384,16 @@ class VideoPetWindows {
     })
 
     items.unshift(...(this.deps.roleMenu?.(pet, playHere) ?? []))
+
+    if (pet.bundledRole) {
+      const native = (item: RoleMenu): MenuItemConstructorOptions => item.children
+        ? { label: item.label, submenu: item.children.map(native) }
+        : { label: item.label, click: () => playHere('@role/' + item.command) }
+
+      const pluginMenu = safeRoleMenu(menu)
+
+      if (pluginMenu.length) {items.unshift(...pluginMenu.map(native), { type: 'separator' })}
+    }
 
     if (items.length) {
       this.contextMenu.open(items, win)
@@ -1490,6 +1502,13 @@ class VideoPetWindows {
 
   install(): void {
     this.enabled = true
+    ipcMain.handle('hermes:video-pet:role-program', (event, id: string) => {
+      const pet = this.fromMain(event) ? this.snapshot?.pets.find(item => item.id === id) : this.fromWindow(event)?.pet
+
+      if (!pet?.bundledRole || pet.id !== id) {return null}
+
+      return this.deps.roleProgram?.(pet.bundledRole.key, pet.bundledRole.version) ?? null
+    })
     protocol.handle(VIDEO_PET_SCHEME, async request => {
       if (request.method === 'OPTIONS') {
         return new Response(null, {
@@ -1533,18 +1552,20 @@ class VideoPetWindows {
 
       if (process.platform === 'win32') {
         try {
-          await this.library.ensureBundledPet(scope, process.resourcesPath)
+          if (!this.deps.bundledRoles?.().some(role => role.primary)) {
+            await this.library.ensureBundledPet(scope, process.resourcesPath)
+          }
         } catch (error) {
           this.deps.reportError('Bundled desktop pet import failed: ' + String(error))
         }
 
         if (scope === JSON.stringify(['local', 'default'])) {
-          try {
-            for (const role of this.deps.bundledRoles?.() ?? []) {
+          for (const role of this.deps.bundledRoles?.() ?? []) {
+            try {
               await this.library.ensureRole(scope, role)
+            } catch (error) {
+              this.deps.reportError('Additional desktop pet import failed: ' + String(error))
             }
-          } catch (error) {
-            this.deps.reportError('Additional desktop pet import failed: ' + String(error))
           }
         }
       }
@@ -1985,7 +2006,7 @@ class VideoPetWindows {
 
       if (entry?.drag) {entry.sling = true}
     })
-    ipcMain.on('hermes:video-pet:menu', (event, scope?: string, petId?: string) => {
+    ipcMain.on('hermes:video-pet:menu', (event, scope?: string, petId?: string, menu?: unknown) => {
       const snapshot = this.snapshot
 
       if (!snapshot) {
@@ -1995,7 +2016,7 @@ class VideoPetWindows {
       const entry = this.fromWindow(event)
 
       if (entry) {
-        this.openMenu(entry.pet, entry.win, snapshot.scope, true)
+        this.openMenu(entry.pet, entry.win, snapshot.scope, true, menu)
 
         return
       }
@@ -2008,7 +2029,7 @@ class VideoPetWindows {
       const main = this.deps.mainWindow()
 
       if (pet && main) {
-        this.openMenu(pet, main, scope, false)
+        this.openMenu(pet, main, scope, false, menu)
       }
     })
   }

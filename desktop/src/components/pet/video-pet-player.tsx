@@ -20,6 +20,7 @@ import { videoPetRole } from './video-pet-role'
 import { videoPetLocalPoint, VideoPetVisualMotion } from './video-pet-visual-motion'
 
 export interface VideoPetPlayback {
+  menu: () => unknown
   grab: (event: PetPressPoint) => void
   releaseGrab: () => boolean
   motion: (frame: VideoPetMotionFeedback) => void
@@ -353,6 +354,7 @@ export function VideoPetPlayer({
   }, [finishExternal])
 
   useImperativeHandle(playbackRef, () => ({
+    menu: () => role?.menu?.(),
     grab: event => {
       const width = first.current?.parentElement?.clientWidth ?? pet.settings.width
       grab.current = { scored: showVideoPetCatch(event, flight.current, width) }
@@ -407,7 +409,13 @@ export function VideoPetPlayer({
       }
 
       const ids = Array.isArray(id) ? id : [id]
-      const clips = ids.map(key => pet.clips.find(item => item.id === key))
+
+      const clips = ids.map(key => {
+        const original = pet.clips.find(item => item.id === key)
+        const mapped = original && role?.map?.(original.name)
+
+        return mapped ? pet.clips.find(item => item.name === mapped) ?? original : original
+      })
 
       if (!clips.length || !clips.every((item): item is VideoPetClip => !!item)) {
         return false
