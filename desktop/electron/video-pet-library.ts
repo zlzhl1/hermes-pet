@@ -447,6 +447,7 @@ export class VideoPetLibrary {
       pet.entryId = role.key
       pet.settings = { ...pet.settings, placement: 'desktop' }
       const snapshot = await this.install(scope, source, await packFingerprint(source), existing?.assetId)
+
       if (!existsSync(target)) {this.saveJson(scope, marker, { version: role.version })}
 
       return snapshot

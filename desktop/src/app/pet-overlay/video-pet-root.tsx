@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { playVideoPetClick } from '@/components/pet/video-pet-click-sound'
@@ -69,12 +69,12 @@ function DesktopVideoPet() {
     }
   }, [api])
 
-  function trackPanel(event: MouseEvent) {
+  const trackPanel = useCallback((event: MouseEvent) => {
     if (event.target instanceof Element && event.target.closest('.companion-panel')) {
       hover.current = { x: event.clientX, y: event.clientY }
       api?.setHit(true)
     }
-  }
+  }, [api])
 
   useEffect(() => {
     if (!api || !pet) {
@@ -82,6 +82,7 @@ function DesktopVideoPet() {
     }
 
     window.addEventListener('mousemove', trackPanel, true)
+
     const timer = setInterval(() => {
       if (!pointer.current && hover.current) {
         api.setHit(
@@ -95,7 +96,7 @@ function DesktopVideoPet() {
       window.removeEventListener('mousemove', trackPanel, true)
       clearInterval(timer)
     }
-  }, [api, pet])
+  }, [api, pet, trackPanel])
 
   function start(event: PointerEvent<HTMLDivElement>): void {
     if (event.button !== 0 || pointer.current || !playback.current?.hit(event.clientX, event.clientY)) {

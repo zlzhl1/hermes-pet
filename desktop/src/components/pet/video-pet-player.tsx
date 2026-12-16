@@ -1,4 +1,4 @@
-import { type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 import type { VideoPetObservation } from '@/lib/video-pet-client'
 
@@ -55,7 +55,14 @@ export function VideoPetPlayer({
   onFacing
 }: VideoPetPlayerProps) {
   const first = useRef<HTMLVideoElement>(null)
-  const role = useMemo(() => videoPetRole(pet), [pet.id, pet.bundledRole?.version])
+  const roleKey = pet.id + '/' + (pet.bundledRole?.version ?? '')
+  const binding = useRef<{ key: string; role: ReturnType<typeof videoPetRole> } | null>(null)
+
+  if (binding.current?.key !== roleKey) {
+    binding.current = { key: roleKey, role: videoPetRole(pet) }
+  }
+
+  const role = binding.current.role
   useEffect(() => role?.mount(), [role])
   const second = useRef<HTMLVideoElement>(null)
   const videos = [first, second] as const
